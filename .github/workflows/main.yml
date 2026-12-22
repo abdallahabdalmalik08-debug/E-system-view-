@@ -1,0 +1,48 @@
+name: Preview Website
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip project
+        run: |
+          mkdir -p app
+          ZIP=$(ls *.zip | head -n 1)
+          unzip -q "$ZIP" -d app
+          if [ ! -f app/package.json ]; then
+            DIR=$(find app -maxdepth 2 -name package.json | head -n 1 | xargs dirname)
+            cp -a "$DIR"/. app/
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build
+        working-directory: app
+        run: |
+          npm install
+          npm run build -- --base=./ || npm run build
+          if [ -d dist ]; then echo "OUT=app/dist" >> $GITHUB_ENV; else echo "OUT=app/build" >> $GITHUB_ENV; fi
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ env.OUT }}
+      - id: deployment
+        uses: actions/deploy-pages@v4
